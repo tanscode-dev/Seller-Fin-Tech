@@ -3020,7 +3020,6 @@ const NAV = [
   ["d","varian","Variasi Produk"],
   ["d","akun","Akun & Saldo Awal"],
   ["d","pengguna","Pengguna & Akses"],
-  ["d","paket","Paket & Langganan"],
   ["d","setup","Pengaturan"],
 ];
 let page = "ringkasan";
@@ -3054,6 +3053,7 @@ function renderNav(){
 /* ============================ render ============================ */
 function render(){
   segarkanPeta();
+  if (page === "paket") page = "ringkasan"; // Paket & Langganan dihapus (11/12/2026)
   if (!bolehHalaman(page)) page = halamanPertama();
   const R = compute();
   document.getElementById("tb-store").textContent = S.setup.nama || "Toko Saya";
@@ -3109,6 +3109,7 @@ function cekDuplikat(){
   for (const key of ["income", "order", "adjust", "iklan", "saldo", "beli"]){
     const seen = new Set(); let n = 0;
     for (const x of S[key]){
+      if (DARI_RAKSA(x)) continue; // baris Raksa: satu pesanan boleh punya SKU sama di dua variasi, bukan kembar
       const k = [platDari(x), x.toko || "", x.tgl, x.no, x.sku, x.ket, x.jumlah, x.total, x.bruto].join("|");
       if (seen.has(k)) n++; else seen.add(k);
     }
@@ -3131,7 +3132,7 @@ function viewRingkasan(R){
        menabraknya, bukan sesudah layarnya membeku. Ukuran ditaksir dari jumlah baris,
        bukan dengan menghitung ukuran sebenarnya, supaya tidak ikut memberati. */
     const baris = ["income","order","adjust","iklan","saldo","beli","ops","jurnal","mutasi","produk","varian","resep","manual"]
-      .reduce((a,k) => a + ((S[k] || []).length), 0);
+      .reduce((a,k) => a + ((S[k] || []).filter(x => k !== "order" || !DARI_RAKSA(x)).length), 0); // pesanan Raksa tidak ikut disimpan
     if (baris < 25000) return "";
     const mb = (baris * 0.22 / 1000).toFixed(1);
     const merah = baris >= 60000;
