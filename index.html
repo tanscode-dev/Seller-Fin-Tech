@@ -6846,45 +6846,113 @@ function bukuBesarData(kode, dari, sampai){
    dianggap milik badan usaha pertama. Bila barang milik A terjual di toko milik B,
    halaman ini mengusulkan jual-beli A → B seharga modal × (1 + markup A). Setelah
    disetujui, dicatat di kedua buku (lihat mesin akuntansi). */
-function usulanAntar(bulan){
-  segarkanPeta();
-  const L = daftarKelompok(); if (L.length < 2) return [];
-  const def = L[0].id, K = petaKelompok();
-  const beliOleh = new Map();
+/* Jual-beli antar badan usaha — buku stok per badan usaha (14/12/2026).
+   Setiap SKU gudang punya stok per badan usaha, dihitung urut tanggal mulai S.setup.antarMulai:
+   - pembelian (Invoice / Pembelian) menambah stok badan usaha pembelinya pada tanggal beli;
+   - penjualan memakai stok badan usaha penjualnya dulu. Bila habis, mengambil stok badan usaha lain
+     (yang stoknya paling banyak) → bagian itu menjadi jual-beli antar badan usaha;
+   - bila tidak ada stok tercatat di mana pun (stok lama sebelum tanggal mulai), dipakai aturan lama:
+     penjual yang pernah membeli SKU itu = barang sendiri; selain itu milik pembeli terbanyak / badan usaha pertama;
+   - qty retur dikurangkan dari penjualan (barang kembali ke stok penjual), pesanan batal diabaikan. */
+function antarMulaiDef(){
+  let m = "";
+  for (const x of S.beli) if (DARI_INV(x) && x.tgl && (!m || x.tgl < m)) m = String(x.tgl).slice(0, 10);
+  return m || String(S.setup.mulai || "").slice(0, 10);
+}
+const antarMulai = () => String((S.setup && S.setup.antarMulai) || antarMulaiDef() || "").slice(0, 10);
+function bukuStokAntar(sampaiBulan, jejakKode){
+  const L = daftarKelompok(), K = petaKelompok(), def = L[0] && L[0].id;
+  const mulai = antarMulai(), batas = sampaiBulan ? akhirBulan(sampaiBulan) : "9999-12-31";
+  const beliOleh = new Map(), ev = [];
   for (const x of S.beli){
     const g = kelompokBaris(x); if (!g) continue;
     const k = normKode(x.sku); if (!k) continue;
-    const m = beliOleh.get(k) || new Map(); m.set(g.id, (m.get(g.id) || 0) + num(x.qty)); beliOleh.set(k, m);
+    const q = num(x.qty);
+    const m = beliOleh.get(k) || new Map(); m.set(g.id, (m.get(g.id) || 0) + q); beliOleh.set(k, m);
+    const t = String(x.tgl || "").slice(0, 10);
+    if (q > 0 && t && t >= mulai && t <= batas) ev.push({ t, u: 0, g: g.id, kode: k, q });
   }
-  const VAR = petaVarian(), RES = petaResep(), MK = RES.__mk || petaModalKode();
-  const acc = new Map();
+  const VAR = petaVarian(), RES = petaResep();
+  const lama = [];
   for (const x of S.order){
-    if (pesananBatal(x) || String(x.tgl || "").slice(0,7) !== bulan) continue;
+    if (pesananBatal(x)) continue;
+    const t = String(x.tgl || "").slice(0, 10); if (!t || t > batas) continue;
     const gj = kelompokOutlet(outletDari(x)); if (!gj) continue;
     const q = num(x.qty) - num(x.qtyRetur); if (q <= 0) continue;
     for (const u of uraiUnit(x, VAR, RES, q)){
-      const kode = normKode(u.kode); if (!kode) continue;
-      const pembeli = beliOleh.get(kode);
-      if (pembeli && pembeli.has(gj.id)) continue;
-      let pemilik = def;
-      if (pembeli) { let best = -1; for (const [id, n] of pembeli) if (n > best && K.byId.has(id)) { best = n; pemilik = id; } }
-      if (pemilik === gj.id) continue;
-      const key = pemilik + "|" + gj.id + "|" + kode;
-      acc.set(key, (acc.get(key) || 0) + u.qty);
+      const kode = normKode(u.kode); if (!kode || u.qty <= 0) continue;
+      if (t >= mulai) ev.push({ t, u: 1, g: gj.id, kode, q: u.qty, no: x.no });
+      else lama.push({ t, g: gj.id, kode, q: u.qty });
     }
+  }
+  ev.sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : a.u - b.u);
+  const pemilikLama = (kode, j) => {
+    const p = beliOleh.get(kode);
+    if (p && p.has(j)) return j;
+    let pem = def, best = -1;
+    if (p) for (const [id, n] of p) if (n > best && K.byId.has(id)) { best = n; pem = id; }
+    return pem;
+  };
+  const hasil = [], stok = new Map(), jejak = [];
+  const tambah = (bulan, dari, ke, kode, qty, sebab) => hasil.push({ bulan, dari, ke, kode, qty, sebab });
+  for (const e of lama){ const p = pemilikLama(e.kode, e.g); if (p !== e.g) tambah(e.t.slice(0, 7), p, e.g, e.kode, e.q, "lama"); }
+  for (const e of ev){
+    const s = stok.get(e.kode) || new Map(); stok.set(e.kode, s);
+    let catat = null;
+    if (e.u === 0){ s.set(e.g, (s.get(e.g) || 0) + e.q); }
+    else {
+      let r = e.q; const own = s.get(e.g) || 0, pakai = Math.min(own, r);
+      s.set(e.g, own - pakai); r -= pakai; catat = [];
+      while (r > 0){
+        let pilih = null, maks = 0;
+        for (const [id, n] of s) if (id !== e.g && n > maks) { maks = n; pilih = id; }
+        if (!pilih) break;
+        const ambil = Math.min(maks, r); s.set(pilih, maks - ambil); r -= ambil;
+        tambah(e.t.slice(0, 7), pilih, e.g, e.kode, ambil, "stok"); catat.push([pilih, ambil]);
+      }
+      if (r > 0){ const p = pemilikLama(e.kode, e.g); if (p !== e.g) { tambah(e.t.slice(0, 7), p, e.g, e.kode, r, "tanpa-stok"); catat.push([p, r, 1]); } }
+    }
+    if (jejakKode && e.kode === jejakKode) jejak.push({ ...e, antar: catat, sisa: [...s] });
+  }
+  return { hasil, jejak, stok, mulai };
+}
+function usulanAntar(bulan){
+  segarkanPeta();
+  const L = daftarKelompok(); if (L.length < 2) return [];
+  const K = petaKelompok(), MK = (petaResep().__mk) || petaModalKode();
+  const acc = new Map();
+  for (const h of bukuStokAntar(bulan).hasil){
+    if (h.bulan !== bulan || h.dari === h.ke) continue;
+    const key = h.dari + "|" + h.ke + "|" + h.kode;
+    const v = acc.get(key) || { qty: 0, stok: 0, lama: 0 };
+    v.qty += h.qty; if (h.sebab === "stok") v.stok += h.qty; else v.lama += h.qty;
+    acc.set(key, v);
   }
   const sudah = new Map();
   for (const a of (S.antar || [])) if (a.bulan === bulan) { const key = a.dari + "|" + a.ke + "|" + a.kode; sudah.set(key, (sudah.get(key) || 0) + num(a.qty)); }
   const out = [];
-  for (const [key, qty] of acc){
-    const sisa = qty - (sudah.get(key) || 0); if (sisa <= 0) continue;
+  for (const [key, v] of acc){
+    const sisa = v.qty - (sudah.get(key) || 0); if (sisa <= 0) continue;
     const [dari, ke, kode] = key.split("|");
     const modal = num(MK.get(kode) || 0), mk = num((K.byId.get(dari) || {}).markup);
-    out.push({ dari, ke, kode, qty: sisa, modal, harga: Math.round(modal * (1 + mk / 100)) });
+    out.push({ dari, ke, kode, qty: sisa, modal, harga: Math.round(modal * (1 + mk / 100)), dasar: v.stok && v.lama ? "campur" : v.stok ? "stok" : "lama" });
   }
   return out.sort((a, b) => (a.dari + a.ke).localeCompare(b.dari + b.ke) || b.qty * b.modal - a.qty * a.modal);
 }
 const fmtBulanAntar = b => { const [y, m] = b.split("-").map(Number); return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("id-ID", { month: "long", year: "numeric", timeZone: "UTC" }); };
+function jejakAntarHtml(kode, bulan, nama){
+  const k = normKode(kode), B = bukuStokAntar(bulan, k);
+  const ev = B.jejak.slice(-300);
+  const sisa = B.stok.get(k);
+  return `<div class="card" style="margin-bottom:14px"><div class="bd">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><strong>Buku stok ${esc(k)}</strong><span class="status">mulai ${esc(fmtD(B.mulai))} s.d. akhir ${esc(fmtBulanAntar(bulan))} · ${RE_ID.format(B.jejak.length)} kejadian${B.jejak.length > 300 ? " (300 terakhir ditampilkan)" : ""}</span>
+      <span style="flex:1"></span><button class="btn ghost" id="antar-jejak-tutup">Tutup</button></div>
+    <p class="status" style="margin-top:4px">Sisa stok tercatat: ${sisa && sisa.size ? [...sisa].map(([g, n]) => `${esc(nama(g))} ${RE_ID.format(n)}`).join(" · ") : "—"}</p>
+    ${ev.length ? `<div class="tablewrap" style="margin-top:8px;max-height:360px;overflow:auto"><table><thead><tr><th>Tanggal</th><th>Kejadian</th><th>Badan usaha</th><th class="num">Qty</th><th>Antar badan usaha</th><th>Stok sesudahnya</th></tr></thead><tbody>
+      ${ev.map(e => `<tr><td>${esc(fmtD(e.t))}</td><td>${e.u === 0 ? "Beli" : "Jual" + (e.no ? " · " + esc(e.no) : "")}</td><td>${esc(nama(e.g))}</td><td class="num">${RE_ID.format(e.q)}</td><td>${(e.antar || []).map(([d, q, lama]) => `${RE_ID.format(q)} dari ${esc(nama(d))}${lama ? " (stok lama)" : ""}`).join(", ") || "—"}</td><td>${e.sisa.map(([g, n]) => `${esc(nama(g))} ${RE_ID.format(n)}`).join(" · ")}</td></tr>`).join("")}
+    </tbody></table></div>` : `<p class="status" style="margin-top:8px">Tidak ada pembelian/penjualan ${esc(k)} sejak tanggal mulai.</p>`}
+  </div></div>`;
+}
 function viewAntar(){
   const L = daftarKelompok(), K = petaKelompok(), nama = id => (K.byId.get(id) || { nama: id }).nama;
   S.ui = S.ui || {};
@@ -6899,21 +6967,25 @@ function viewAntar(){
   const ringkas = new Map();
   for (const a of (S.antar || [])){ const k = a.dari + "|" + a.ke; const v = ringkas.get(k) || { j: 0 }; v.j += num(a.qty) * num(a.harga); ringkas.set(k, v); }
   return `<div class="pagehead"><h1>Jual-Beli Antar CV/PT</h1>
-    <p>Barang milik satu badan usaha yang terjual di toko badan usaha lain dicatat sebagai jual-beli: harga = modal × (1 + markup penjual). Pemilik barang = badan usaha yang membelinya di Pembelian (SKU yang belum pernah dibeli dianggap milik ${esc(L[0].nama)}).</p></div>
+    <p>Barang milik satu badan usaha yang terjual di toko badan usaha lain dicatat sebagai jual-beli: harga = modal × (1 + markup penjual).</p>
+    <p class="status" style="margin-top:4px">Cara menentukan pemilik barang (buku stok per badan usaha, urut tanggal): pembelian di Invoice/Pembelian menambah stok pembelinya; penjualan memakai stok badan usaha penjual dulu, bila habis baru mengambil stok badan usaha lain — bagian itulah yang jadi jual-beli antar badan usaha. Restock di tengah bulan ikut tanggalnya, retur mengembalikan barang ke stok penjual, pesanan batal diabaikan. Stok lama yang tidak tercatat (sebelum tanggal mulai) memakai aturan lama: SKU yang pernah dibeli penjual = barang sendiri, selain itu milik pembeli terbanyak (atau ${esc(L[0].nama)} bila belum pernah dibeli).</p></div>
   <div class="card" style="margin-bottom:14px"><div class="bd">
     <strong>Markup jual ke badan usaha lain</strong>
     <div class="grid2" style="margin-top:8px">${L.map(g => `<div class="field"><label>${esc(g.nama)} menjual ke badan usaha lain</label>
       <div style="display:flex;align-items:center;gap:6px"><input type="number" min="0" max="500" step="0.5" data-markup="${esc(g.id)}" value="${num(g.markup)}" style="max-width:110px"> <span>% di atas modal</span></div></div>`).join("")}</div>
     <p class="status" style="margin-top:6px">Contoh: modal Rp10.000, markup 10% → dijual ke badan usaha lain Rp11.000. Pilih persentase yang wajar (mendekati harga ke pihak luar/reseller) karena badan usaha dengan pemilik sama termasuk hubungan istimewa.</p>
   </div></div>
-  <div class="toolbar"><div class="field" style="max-width:200px"><label>Bulan</label><input type="month" id="antar-bulan" value="${esc(bulan)}"></div></div>
+  <div class="toolbar"><div class="field" style="max-width:200px"><label>Bulan</label><input type="month" id="antar-bulan" value="${esc(bulan)}"></div>
+    <div class="field" style="max-width:230px"><label>Stok per badan usaha dihitung mulai</label><input type="date" id="antar-mulai" value="${esc(antarMulai())}" ${boleh("input") ? "" : "disabled"}></div>
+    <div class="field" style="max-width:260px"><label>Lihat buku stok satu SKU</label><input type="text" id="antar-jejak" placeholder="Ketik kode SKU gudang, Enter" value="${esc(S.ui.antarJejak || "")}"></div></div>
+  ${S.ui.antarJejak ? jejakAntarHtml(S.ui.antarJejak, bulan, nama) : ""}
   <div class="card" style="margin-bottom:14px"><div class="bd">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><strong>Usulan ${esc(fmtBulanAntar(bulan))}</strong>
       <span class="status">${RE_ID.format(U.length)} baris · modal ${rp(tot.m)} · harga antar ${rp(tot.j)}</span>
       <span style="flex:1"></span>${U.length && boleh("input") ? `<button class="btn primary" id="antar-setuju">Setujui & catat semua</button>` : ""}</div>
     ${nolModal ? `<p class="status" style="color:var(--warn)">${nolModal} SKU belum punya Harga Modal — isi di Master Produk dulu supaya nilainya benar.</p>` : ""}
-    ${U.length ? `<div class="tablewrap" style="margin-top:8px;max-height:420px;overflow:auto"><table><thead><tr><th>Dari</th><th>Ke</th><th>SKU</th><th class="num">Qty</th><th class="num">Modal</th><th class="num">Harga antar</th><th class="num">Total</th></tr></thead><tbody>
-      ${U.slice(0, 1500).map(r => `<tr><td>${esc(nama(r.dari))}</td><td>${esc(nama(r.ke))}</td><td>${esc(r.kode)}</td><td class="num">${RE_ID.format(r.qty)}</td><td class="num">${rp(r.modal)}</td><td class="num">${rp(r.harga)}</td><td class="num">${rp(r.qty * r.harga)}</td></tr>`).join("")}
+    ${U.length ? `<div class="tablewrap" style="margin-top:8px;max-height:420px;overflow:auto"><table><thead><tr><th>Dari</th><th>Ke</th><th>SKU</th><th class="num">Qty</th><th class="num">Modal</th><th class="num">Harga antar</th><th class="num">Total</th><th>Dasar</th></tr></thead><tbody>
+      ${U.slice(0, 1500).map(r => `<tr><td>${esc(nama(r.dari))}</td><td>${esc(nama(r.ke))}</td><td><a href="#" data-antar-sku="${esc(r.kode)}">${esc(r.kode)}</a></td><td class="num">${RE_ID.format(r.qty)}</td><td class="num">${rp(r.modal)}</td><td class="num">${rp(r.harga)}</td><td class="num">${rp(r.qty * r.harga)}</td><td title="${r.dasar === "stok" ? "Stok penjual habis, diambil dari stok tercatat badan usaha lain" : "Tidak ada stok tercatat — memakai aturan lama"}">${r.dasar === "stok" ? "Stok penjual habis" : r.dasar === "campur" ? "Sebagian stok habis, sebagian stok lama" : "Stok lama (aturan lama)"}</td></tr>`).join("")}
     </tbody></table></div>` : `<p class="status" style="margin-top:8px">Tidak ada barang lintas badan usaha yang belum dicatat pada bulan ini.</p>`}
   </div></div>
   <div class="card"><div class="bd">
@@ -8382,6 +8454,8 @@ document.addEventListener("click", async e => {
     S.antar = (S.antar || []).concat(U.map(r => ({ id: "an" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), bulan: b, tgl, kode: r.kode, qty: r.qty, dari: r.dari, ke: r.ke, modal: r.modal, harga: r.harga })));
     touch(); note(`${U.length} baris jual-beli antar badan usaha dicatat per ${fmtD(tgl)}`); return;
   }
+  if (t.id === "antar-jejak-tutup"){ S.ui.antarJejak = ""; render(); return; }
+  { const a = t.closest && t.closest("[data-antar-sku]"); if (a){ e.preventDefault(); S.ui.antarJejak = a.dataset.antarSku; render(); window.scrollTo(0, 0); return; } }
   if (t.id === "antar-batal"){
     const b = S.ui.antarBulan || document.getElementById("antar-bulan").value;
     kotak("Batalkan catatan?", "Semua jual-beli antar badan usaha bulan " + fmtBulanAntar(b) + " dihapus dari buku. Usulannya akan muncul lagi.", [{ label: "Tidak", nilai: false, gaya: "ghost" }, { label: "Ya, batalkan", nilai: true, gaya: "danger" }])
@@ -8775,6 +8849,8 @@ document.addEventListener("change", e => {
   if (t.id === "lr-banding"){ (S.ui ||= {}).banding = t.value === "0" ? false : t.value; touch(); return; }
   if (t.id === "lr-mode"){ lrState().mode = t.value; touch(); return; }
   if (t.id === "antar-bulan"){ S.ui.antarBulan = t.value; render(); return; }
+  if (t.id === "antar-mulai"){ if (!boleh("input")) return; S.setup.antarMulai = t.value || ""; touch(); return; }
+  if (t.id === "antar-jejak"){ S.ui.antarJejak = normKode(t.value); render(); return; }
   if (t.id === "rk-badan"){ S.ui.rkBadan = t.value; render(); return; }
   if (t.id === "rk-file" && t.files && t.files[0]){ const f = t.files[0]; bukaRekKoran(f).catch(err => pesan("PDF tidak bisa dibaca: " + (err && err.message || err), "Gagal")); return; }
   if (t.dataset && t.dataset.rkAkun != null && RK){ const b = RK.baris[+t.dataset.rkAkun]; if (b) b.akun = t.value; return; }
