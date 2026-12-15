@@ -365,49 +365,61 @@
       '<circle class="hb-kelip" cx="77" cy="11" r="3.4" fill="#ef4444"/><path d="M62 4 L58 -4 M60 0 L54 -2 M66 3 L68 -6 M67 -2 L73 -4" stroke="#78350f" stroke-width="1.8" stroke-linecap="round"/>' +
       '<path d="M54 20 Q58 26 62 20" stroke="#dc2626" stroke-width="2.4" fill="none"/><circle cx="58" cy="25" r="2.4" fill="#facc15"/>'),
     barongsai: (function () {
-      var bulu = function (pts, r, w1, w2) { return pts.map(function (p, i) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + r + '" fill="' + (i % 2 ? w2 : w1) + '"/>'; }).join(""); };
-      var punggung = []; for (var t = 0; t <= 1.0001; t += 0.07) { var x = 20 + t * 98, y = 30 - Math.sin(t * Math.PI) * 10 + (t > 0.85 ? (t - 0.85) * 20 : 0); punggung.push([x, y]); }
-      var kaki = function (x, kelas) {
-        return '<g class="' + kelas + '"><path d="M' + (x - 6) + ' 58 h12 l-1 18 h-10z" fill="#facc15"/><path d="M' + (x - 6) + ' 62 h12 M' + (x - 6) + ' 67 h12 M' + (x - 6) + ' 72 h12" stroke="#f97316" stroke-width="1.6"/>' +
-          '<path d="M' + (x - 7) + ' 76 q7 -5 14 0" fill="#fff"/><ellipse cx="' + (x + 2) + '" cy="80" rx="8" ry="3.6" fill="#1f2937"/></g>';
-      };
-      return '<svg xmlns="http://www.w3.org/2000/svg" width="190" height="88" viewBox="0 -2 190 88"><defs>' +
-        '<pattern id="hbBrsSisik" width="10" height="8" patternUnits="userSpaceOnUse"><rect width="10" height="8" fill="#dc2626"/><path d="M0 8 Q5 -1 10 8" fill="#f59e0b"/><path d="M1.8 8 Q5 2.2 8.2 8" fill="#dc2626"/><path d="M-5 4 Q0 -5 5 4 M5 4 Q10 -5 15 4" fill="none" stroke="#fde047" stroke-width=".8"/></pattern>' +
-        '<radialGradient id="hbBrsCermin"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#cbd5e1"/><stop offset="1" stop-color="#64748b"/></radialGradient></defs>' +
-        kaki(34, "hb-k1") + kaki(50, "hb-k2") +
+      function lingkar(cx, cy, rx, ry, n, r, a0, a1, w1, w2, st) {
+        var s = ""; for (var i = 0; i < n; i++) { var a = a0 + (a1 - a0) * i / (n - 1), x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
+          s += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r + '" fill="' + (i % 2 ? w2 : w1) + '"' + (st ? ' stroke="' + st + '" stroke-width="1"' : "") + "/>"; }
+        return s;
+      }
+      function rumbai(y, x0, x1, isi, tepi) {
+        var d = "M" + x0 + " " + (y - 8), x; for (x = x0; x < x1; x += 10) d += " q5 11 10 0";
+        return '<path d="' + d + ' V' + (y - 14) + ' H' + x0 + 'Z" fill="' + isi + '" stroke="' + tepi + '" stroke-width="2" stroke-linejoin="round"/>';
+      }
+      function singa(id, w) {
+        var s = "";
         /* ekor */
-        '<g class="hb-ekor">' + bulu([[14, 34], [8, 30], [6, 38], [12, 42], [4, 46], [10, 50]], 6, "#fff", "#fb923c") + "</g>" +
-        /* badan kain */
-        '<path d="M16 46 C14 32 24 24 40 22 C62 20 84 16 112 24 L124 62 L18 62 Z" fill="url(#hbBrsSisik)" stroke="#991b1b" stroke-width="1.2"/>' +
-        '<path d="M18 61 H124" stroke="#facc15" stroke-width="3"/>' +
-        '<path d="M18 63 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0 q3 7 6 0" fill="#fff"/>' +
-        bulu(punggung, 4.2, "#fff", "#fde047") +
-        kaki(96, "hb-k2") + kaki(112, "hb-k1") +
+        s += '<g class="hb-ekor">' + lingkar(110, 104, 6, 10, 5, 6.5, -1.2, 1.4, "#fff", w.u) + "</g>";
+        /* kaki */
+        [[42, "hb-k1"], [68, "hb-k2"]].forEach(function (k) {
+          s += '<g class="' + k[1] + '"><rect x="' + k[0] + '" y="118" width="12" height="17" rx="4" fill="' + w.u + '"/>' +
+            '<path d="M' + (k[0] - 2) + ' 131 q4 -5 8 0 q4 -5 8 0" fill="#fff" stroke="#e5e7eb"/><ellipse cx="' + (k[0] + 6) + '" cy="138" rx="9" ry="4" fill="#3f1d0b"/></g>';
+        });
+        /* badan berumbai */
+        s += '<path d="M26 92 Q60 84 94 92 L108 126 Q60 134 12 126Z" fill="' + w.u + '"/>';
+        s += rumbai(108, 24, 96, w.u, w.t) + rumbai(118, 18, 102, w.g, w.t) + rumbai(128, 12, 108, w.u, w.t);
         /* kepala */
-        '<g class="hb-brs-kepala">' +
-        '<path d="M120 16 l-6 -12 l12 6z" fill="#dc2626" stroke="#facc15" stroke-width="1.4"/><circle cx="116" cy="5" r="3.4" fill="#fff"/>' +
-        /* rahang bawah */
-        '<g class="hb-rahang"><path d="M128 46 Q150 46 178 44 Q176 62 152 66 Q134 64 128 46Z" fill="#991b1b"/><path d="M136 49 h34" stroke="#fff" stroke-width="3" stroke-dasharray="3 1.6"/>' +
-        '<path d="M144 54 q10 6 22 -2" stroke="#f472b6" stroke-width="4" fill="none" stroke-linecap="round"/>' +
-        '<path d="M132 62 q4 10 8 2 q4 10 8 2 q4 10 8 2 q4 10 8 2 q4 9 8 0" fill="#fff" stroke="#e5e7eb" stroke-width=".6"/></g>' +
-        /* mulut dalam */
-        '<path d="M130 44 Q152 52 176 42 L176 46 Q152 56 130 48Z" fill="#450a0a"/>' +
-        /* kepala utama */
-        '<path d="M118 34 C116 12 132 2 152 3 C172 4 184 16 182 32 C182 40 180 44 176 44 Q152 50 128 46 Q119 44 118 34Z" fill="#dc2626" stroke="#facc15" stroke-width="2.4"/>' +
-        '<path d="M124 26 C128 12 142 8 156 9" stroke="#f59e0b" stroke-width="3" fill="none" stroke-linecap="round"/>' +
-        '<path d="M140 2 L146 -2 L150 4" fill="#facc15" stroke="#ca8a04" stroke-width="1"/>' +
-        '<circle cx="146" cy="14" r="5.6" fill="url(#hbBrsCermin)" stroke="#facc15" stroke-width="2"/>' +
-        /* alis bulu */
-        bulu([[150, 18], [156, 16], [162, 16], [168, 18], [173, 21]], 3.2, "#fff", "#fde68a") +
+        s += '<g class="hb-brs-kepala">';
+        s += lingkar(60, 46, 55, 44, 16, 10, Math.PI * 0.92, Math.PI * 2.08, "#fff", w.g);
+        s += '<ellipse cx="13" cy="22" rx="9" ry="12" fill="' + w.u + '" stroke="' + w.t + '" stroke-width="2" transform="rotate(-25 13 22)"/><ellipse cx="13" cy="23" rx="4" ry="7" fill="#fff" transform="rotate(-25 13 22)"/>';
+        s += '<ellipse cx="107" cy="22" rx="9" ry="12" fill="' + w.u + '" stroke="' + w.t + '" stroke-width="2" transform="rotate(25 107 22)"/><ellipse cx="107" cy="23" rx="4" ry="7" fill="#fff" transform="rotate(25 107 22)"/>';
+        s += '<rect x="10" y="8" width="100" height="74" rx="34" fill="' + w.u + '" stroke="' + w.t + '" stroke-width="3"/>';
+        s += '<path d="M22 30 Q60 2 98 30" stroke="' + w.t + '" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M28 34 Q60 12 92 34" stroke="' + w.g + '" stroke-width="2" fill="none" stroke-dasharray="2 3"/>';
+        s += '<path d="M54 9 Q60 -10 66 9Z" fill="' + w.t + '"/><circle cx="60" cy="-9" r="6" fill="' + w.g + '" stroke="#fff" stroke-width="2"/>';
+        s += '<circle cx="60" cy="18" r="7.5" fill="url(#' + id + 'c)" stroke="' + w.t + '" stroke-width="2.4"/>';
         /* mata */
-        '<ellipse cx="161" cy="26" rx="8.6" ry="7" fill="#fff" stroke="#1f2937" stroke-width="1.2"/><circle cx="163.5" cy="26.5" r="4.2" fill="#111827"/><circle cx="165" cy="25" r="1.4" fill="#fff"/>' +
-        '<path class="hb-kedipm" d="M152 21 Q161 17 170 21 Q161 26 152 21Z" fill="#b91c1c"/>' +
-        /* hidung & pipi */
-        '<ellipse cx="178" cy="34" rx="6" ry="5" fill="#facc15" stroke="#ca8a04"/><circle cx="176" cy="33" r="1.6" fill="#fff" opacity=".7"/>' +
-        '<path d="M132 38 q6 -6 12 0" stroke="#facc15" stroke-width="2" fill="none"/>' +
-        bulu([[126, 44], [122, 38], [121, 30], [123, 22]], 3.6, "#fff", "#fb923c") +
-        '<path d="M130 44 Q152 48 176 42" stroke="#facc15" stroke-width="2.4" fill="none"/>' +
-        "</g></svg>";
+        [38, 82].forEach(function (x, i) {
+          s += '<circle cx="' + x + '" cy="44" r="14.5" fill="#fff" stroke="#3b0a0a" stroke-width="1.6"/><circle cx="' + (x + (i ? -1.5 : 1.5)) + '" cy="45" r="9.5" fill="' + w.m + '"/><circle cx="' + (x + (i ? -1.5 : 1.5)) + '" cy="45" r="5.6" fill="#111"/>' +
+            '<circle cx="' + (x + (i ? -4 : -1)) + '" cy="41.5" r="2.8" fill="#fff"/><circle cx="' + (x + (i ? 1 : 4)) + '" cy="48" r="1.3" fill="#fff"/>' +
+            '<path class="hb-kelopak" d="M' + (x - 15) + ' 44 A15 15 0 0 1 ' + (x + 15) + ' 44Z" fill="' + w.u + '" stroke="#3b0a0a" stroke-width="1.2"/>';
+          s += lingkar(x, 38, 15, 13, 6, 6.2, Math.PI * 1.1, Math.PI * 1.9, "#fff", "#fff");
+        });
+        /* pipi & hidung */
+        s += '<circle cx="20" cy="62" r="6" fill="none" stroke="' + w.t + '" stroke-width="2.2"/><path d="M20 62 m-3 0 a3 3 0 1 1 3 3" stroke="' + w.t + '" stroke-width="1.6" fill="none"/>';
+        s += '<circle cx="100" cy="62" r="6" fill="none" stroke="' + w.t + '" stroke-width="2.2"/><path d="M100 62 m-3 0 a3 3 0 1 1 3 3" stroke="' + w.t + '" stroke-width="1.6" fill="none"/>';
+        /* mulut */
+        s += '<path d="M24 67 Q60 112 96 67Z" fill="#5b0b14"/><ellipse cx="60" cy="90" rx="15" ry="7" fill="#f472b6"/>';
+        s += '<path d="M27 68 l5.5 8 l5.5 -8 l5.5 8 l5.5 -8 l5.5 8 l5.5 -8 l5.5 8 l5.5 -8 l5.5 8 l5.5 -8 l5.5 8Z" fill="#fff"/>';
+        s += '<path d="M24 66 Q60 78 96 66" stroke="' + w.t + '" stroke-width="5" fill="none" stroke-linecap="round"/>';
+        s += '<ellipse cx="60" cy="60" rx="12" ry="8.5" fill="' + w.h + '" stroke="#3b0a0a" stroke-width="1.2"/><ellipse cx="55" cy="62" rx="2.4" ry="1.6" fill="#3b0a0a"/><ellipse cx="65" cy="62" rx="2.4" ry="1.6" fill="#3b0a0a"/><ellipse cx="57" cy="56.5" rx="3.5" ry="2" fill="#fff" opacity=".7"/>';
+        /* rahang bawah berjenggot */
+        s += '<g class="hb-rahang"><path d="M30 92 Q60 106 90 92" stroke="' + w.t + '" stroke-width="4" fill="none" stroke-linecap="round"/>' + lingkar(60, 93, 31, 12, 10, 7, Math.PI * 0.08, Math.PI * 0.92, "#fff", "#fff") + "</g>";
+        s += "</g>";
+        return '<defs><radialGradient id="' + id + 'c"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#cbd5e1"/><stop offset="1" stop-color="#64748b"/></radialGradient></defs>' + s;
+      }
+      var merah = { u: "#dc2626", g: "#f59e0b", t: "#fbbf24", m: "#d97706", h: "#fbbf24" };
+      var emas = { u: "#f5b301", g: "#dc2626", t: "#b91c1c", m: "#b91c1c", h: "#ef4444" };
+      return '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="152" viewBox="-6 -18 252 162">' +
+        '<g transform="translate(126 0)"><g class="hb-brs-loncat" style="animation-delay:-.35s">' + singa("hbBrsB", emas) + "</g></g>" +
+        '<g transform="translate(0 2)"><g class="hb-brs-loncat">' + singa("hbBrsA", merah) + "</g></g></svg>";
     })(),
     sepeda: S(96, 68, RODA(22, 54, 13) + RODA(74, 54, 13) +
       '<path d="M22 54 L40 34 L66 34 L74 54 M40 34 L50 54 L66 34 M40 34 L36 26 M66 34 L64 24 L70 24" stroke="#0ea5e9" stroke-width="3" fill="none" stroke-linejoin="round"/><rect x="31" y="23" width="12" height="4" rx="2" fill="#1f2937"/>' +
@@ -636,8 +648,10 @@
     ".hb-panjat{animation:hbPanjat 7s ease-in-out infinite}@keyframes hbPanjat{0%{translate:0 118px}40%{translate:0 70px}48%{translate:0 92px}80%{translate:0 50px}86%{translate:0 50px}100%{translate:0 118px}}" +
     ".hb-ayun-p{transform-box:fill-box;transform-origin:50% 0;animation:hbAyunB 5s ease-in-out infinite}" +
     ".hb-kibar2,.hb-kibar3{transform-box:fill-box;transform-origin:0 50%;animation:hbKibar2 1.4s ease-in-out infinite}.hb-kibar3{animation-delay:-.7s}@keyframes hbKibar2{0%,100%{transform:skewY(0) scaleX(1)}50%{transform:skewY(-6deg) scaleX(.9)}}" +
-    ".hb-rahang{transform-box:view-box;transform-origin:130px 46px;animation:hbRahang .9s ease-in-out infinite}@keyframes hbRahang{0%,100%{rotate:0deg}50%{rotate:13deg}}" +
-    ".hb-brs-kepala{transform-box:view-box;transform-origin:122px 50px;animation:hbKepalaB 1.8s ease-in-out infinite}@keyframes hbKepalaB{0%,100%{rotate:-4deg;translate:0 0}50%{rotate:5deg;translate:0 -4px}}" +
+    ".hb-rahang{animation:hbRahang2 .8s ease-in-out infinite}@keyframes hbRahang2{0%,100%{translate:0 0}50%{translate:0 5px}}" +
+    ".hb-brs-kepala{transform-box:fill-box;transform-origin:50% 90%;animation:hbKepalaB 1.6s ease-in-out infinite}@keyframes hbKepalaB{0%,100%{rotate:-5deg}50%{rotate:5deg}}" +
+    ".hb-kelopak{transform-box:fill-box;transform-origin:50% 0;scale:1 .32;animation:hbKelopak 3.8s ease-in-out infinite}@keyframes hbKelopak{0%,90%,100%{scale:1 .32}94%{scale:1 1}}" +
+    ".hb-brs-loncat{animation:hbBrsLoncat .55s ease-in-out infinite alternate}@keyframes hbBrsLoncat{from{translate:0 0}to{translate:0 -7px}}" +
     ".hb-kedipm{transform-box:fill-box;transform-origin:50% 0;animation:hbKedipM 3.4s ease-in-out infinite}@keyframes hbKedipM{0%,88%,100%{scale:1 1}93%{scale:1 2.6}}" +
     ".hb-ekor{animation:hbBob .6s ease-in-out infinite}" +
     ".hb-goyah{animation:hbGoyah .9s ease-in-out infinite}@keyframes hbGoyah{0%,100%{translate:-.8px 0}50%{translate:.8px 0}}" +
