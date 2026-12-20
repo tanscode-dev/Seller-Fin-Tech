@@ -717,6 +717,7 @@
     "@media print{#hb-root,#hb-fx,#hb-kartu,#hb-logo,#hb-parade,#hb-tanah,.hb-jatuh,.hb-balon{display:none!important}.hb-topi::before{display:none!important}}" +
     "@media (prefers-reduced-motion:reduce){#hb-root *,#hb-kartu *,#hb-kartu,#hb-root .p,#hb-tanah *{animation:none!important}#hb-fx,#hb-parade,.hb-jatuh,.hb-balon{display:none!important}}" +
     "@media (min-width:1100px){#hb-tanah .sisi{scale:1.15}}" +
+    "@media (max-width:720px){#hb-root{height:12px!important}#hb-root .p{display:none}#hb-root .p:first-child{display:block;height:12px!important;background-size:auto 12px}#hb-root .g{display:none!important}#hb-logo{display:none}}" +
     "@media (max-width:640px){#hb-root .g{display:none}#hb-root .g:first-of-type,#hb-root .g:last-of-type{display:block}#hb-parade.udara,#hb-parade.darat,#hb-parade.pentas{scale:.72;transform-origin:0 100%}#hb-parade.pentas{transform-origin:50% 100%}#hb-tanah .sisi{scale:.5}.hb-label{font-size:13px}}";
 
   /* ---------------- Penyimpanan per tab / pengguna ---------------- */
